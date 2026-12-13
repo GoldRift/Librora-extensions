@@ -1,0 +1,52 @@
+name: Release extensions
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-extensions
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Refuse to publish unsigned
+        env:
+          LIBRORA_EXTENSIONS_PRIVATE_KEY_PEM: ${{ secrets.LIBRORA_EXTENSIONS_PRIVATE_KEY_PEM }}
+        run: |
+          if [ -z "$LIBRORA_EXTENSIONS_PRIVATE_KEY_PEM" ]; then
+            echo "::error::LIBRORA_EXTENSIONS_PRIVATE_KEY_PEM secret is not set; refusing to publish unsigned."
+            exit 1
+          fi
+          umask 077
+          printf '%s\n' "$LIBRORA_EXTENSIONS_PRIVATE_KEY_PEM" > "$RUNNER_TEMP/private.pem"
+
+      - name: Build packages and signed index
+        id: build
+        run: python3 scripts/build_release.py --key "$RUNNER_TEMP/private.pem" --out dist
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ steps.build.outputs.tag }}"
+          TITLE="Extensions $TAG"
+          NOTES="Signed Librora extension packages and index. Add the repository in Librora Settings > Sources using https://github.com/GoldRift/Librora-extensions/releases/latest/download/index.json"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/index.json dist/*.zip --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "$TAG" --title "$TITLE" --notes "$NOTES" --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" dist/index.json dist/*.zip --repo "$GITHUB_REPOSITORY" --title "$TITLE" --notes "$NOTES" --target "$GITHUB_SHA"
+          fi
+
+      - name: Remove signing key from runner
+        if: always()
+        run: rm -f "$RUNNER_TEMP/private.pem"

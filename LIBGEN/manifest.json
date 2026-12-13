@@ -1,0 +1,23 @@
+{
+  "id": "LIBGEN",
+  "name": "LibGen",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "mediaTypes": [
+    "ebook"
+  ],
+  "hosts": [
+    "libgen.bz",
+    "libgen.gl",
+    "libgen.la",
+    "libgen.vg",
+    "libgen.li",
+    "libgen.is"
+  ],
+  "capabilities": [
+    "search",
+    "detail",
+    "resolveDownload"
+  ],
+  "pagination": "page"
+}

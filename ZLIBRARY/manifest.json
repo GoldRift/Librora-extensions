@@ -1,0 +1,25 @@
+{
+  "id": "ZLIBRARY",
+  "name": "Z-Library",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "mediaTypes": [
+    "ebook"
+  ],
+  "hosts": [
+    "z-library.sk",
+    "z-lib.sk",
+    "1lib.sk",
+    "z-lib.gl",
+    "z-lib.gd",
+    "go-to-library.sk",
+    "library-access.sk"
+  ],
+  "capabilities": [
+    "search",
+    "detail",
+    "resolveDownload",
+    "challenge.powSha1"
+  ],
+  "pagination": "page"
+}

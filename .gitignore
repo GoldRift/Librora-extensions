@@ -1,0 +1,10 @@
+*.pem
+*.key
+*.p8
+*.pkcs8
+*.der
+private*
+.env
+.env.*
+dist/
+__pycache__/

@@ -1,0 +1,31 @@
+{
+  "id": "ABB",
+  "name": "AudiobookBay",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "mediaTypes": [
+    "audiobook"
+  ],
+  "hosts": [
+    "audiobookbay.lu",
+    "www.audiobookbay.lu"
+  ],
+  "capabilities": [
+    "search",
+    "detail",
+    "resolveTorrent"
+  ],
+  "pagination": "page",
+  "settings": [
+    {
+      "key": "baseUrl",
+      "label": "Base URL",
+      "type": "url",
+      "default": "https://audiobookbay.lu",
+      "allowedHosts": [
+        "audiobookbay.lu",
+        "www.audiobookbay.lu"
+      ]
+    }
+  ]
+}
