@@ -290,15 +290,14 @@ function detailValue(doc, label) {
       return value ? value : null;
     }
   }
-  return strongFallbackValue(doc, expected);
+  return strongFallbackValue(doc, label);
 }
 
 // Kotlin's third detail branch: a strong "Label:" whose next sibling is a nobr value
 // (the li detail page packs Size/Extension this way). The bridge has no sibling API,
 // so read the value segment after the strong from the document HTML instead.
-function strongFallbackValue(doc, expected) {
-  let whole = "";
-  try { whole = html(doc) || ""; } catch (e) { return null; }
+function segmentLabelValue(whole, label) {
+  const expected = label + ":";
   const strongRe = /<strong[^>]*>(.*?)<\/strong>/gi;
   let match = null;
   while ((match = strongRe.exec(whole)) != null) {
@@ -313,21 +312,45 @@ function strongFallbackValue(doc, expected) {
   return null;
 }
 
-function detailFileName(doc) {
-  const preferred = queryAll(doc, "input#textarea-example");
+function strongFallbackValue(doc, label) {
+  let whole = "";
+  try { whole = html(doc) || ""; } catch (e) { return null; }
+  return segmentLabelValue(whole, label);
+}
+
+// The files-table row carrying md5Lower, or null. An edition page lists every file of the
+// edition, so only that row describes the file the caller asked for; the first row is a
+// different file with its own size and format.
+function fileRowForMd5(doc, md5Lower) {
+  if (!MD5_RE.test(md5Lower)) return null;
+  for (const row of queryAll(doc, "table#tablelibgen tr")) {
+    const hrefs = queryAll(row, "a[href]").map(function (a) { return attr(a, "href"); });
+    if (extractMd5(hrefs) === md5Lower) return row;
+  }
+  return null;
+}
+
+function rowLabelValue(row, label) {
+  let whole = "";
+  try { whole = html(row) || ""; } catch (e) { return null; }
+  return segmentLabelValue(whole, label);
+}
+
+function detailFileName(root) {
+  const preferred = queryAll(root, "input#textarea-example");
   if (preferred.length > 0) {
     const value = normalize(attr(preferred[0], "value"));
     if (value) return value;
   }
-  for (const input of queryAll(doc, "input[value]")) {
+  for (const input of queryAll(root, "input[value]")) {
     const value = attr(input, "value");
     if (value != null && value.trim() !== "" && value.includes(".")) return value.trim();
   }
   return null;
 }
 
-function detailCoverUrl(doc, pageUrl) {
-  for (const img of queryAll(doc, "img[src]")) {
+function detailCoverUrl(root, pageUrl) {
+  for (const img of queryAll(root, "img[src]")) {
     const src = attr(img, "src") || "";
     if (src.toLowerCase().includes("covers/")) {
       const abs = absolutize(src, pageUrl);
@@ -355,13 +378,19 @@ function findDownloadLink(body, pageUrl, md5Lower) {
   return findDownloadLinkInDoc(parseHtml(stripBom(body)), pageUrl, md5Lower);
 }
 
-function parseDetail(body, pageUrl) {
+function parseDetail(body, pageUrl, wantedMd5) {
   const doc = parseHtml(stripBom(body));
-  const md5 = detailMd5(doc, pageUrl);
+  const wanted = wantedMd5 != null && MD5_RE.test(String(wantedMd5)) ? String(wantedMd5).toLowerCase() : null;
+  const row = wanted != null ? fileRowForMd5(doc, wanted) : null;
+  // On a multi-file edition page with no row for the wanted md5, no size or format on the
+  // page describes that file, so they stay null instead of borrowing the first row's.
+  const editionPage = wanted != null && row == null && queryAll(doc, "table#tablelibgen").length > 0;
+  const md5 = row != null ? wanted : (editionPage ? wanted : detailMd5(doc, pageUrl));
   if (!md5) return null;
   const title = detailValue(doc, "Title");
   if (!title) return null;
-  const sizeText = detailValue(doc, "Size");
+  const sizeText = row != null ? rowLabelValue(row, "Size") : (editionPage ? null : detailValue(doc, "Size"));
+  const extensionText = row != null ? rowLabelValue(row, "Extension") : (editionPage ? null : detailValue(doc, "Extension"));
   return {
     md5: md5,
     title: title,
@@ -371,10 +400,10 @@ function parseDetail(body, pageUrl) {
     language: detailValue(doc, "Language"),
     sizeBytes: sizeText != null ? parseSizeBytes(sizeText) : null,
     exactSizeBytes: sizeText != null ? parseExactSizeBytes(sizeText) : null,
-    format: assetFormat(detailValue(doc, "Extension") || ""),
-    fileName: detailFileName(doc),
+    format: assetFormat(extensionText || ""),
+    fileName: detailFileName(row != null ? row : doc),
     downloadUrl: findDownloadLinkInDoc(doc, pageUrl, md5),
-    coverUrl: detailCoverUrl(doc, pageUrl),
+    coverUrl: detailCoverUrl(row != null ? row : doc, pageUrl),
   };
 }
 
@@ -435,7 +464,7 @@ async function detail(req) {
   if (!isBridgeSuccess(res)) return res;
   let parsed = null;
   try {
-    parsed = parseDetail(res.body, req.sourceUrl);
+    parsed = parseDetail(res.body, req.sourceUrl, req.sourceRef || req.hashValue);
   } catch (e) {
     parsed = null;
   }
@@ -465,7 +494,7 @@ async function resolveDownload(req) {
   const res = await fetchSafe(req.sourceUrl);
   if (!isBridgeSuccess(res)) return res;
   let parsed = null;
-  try { parsed = parseDetail(res.body, req.sourceUrl); } catch (e) { parsed = null; }
+  try { parsed = parseDetail(res.body, req.sourceUrl, md5); } catch (e) { parsed = null; }
   let link = parsed != null ? parsed.downloadUrl : null;
   if (!link) {
     try { link = findDownloadLink(res.body, req.sourceUrl, md5); } catch (e) { link = null; }
